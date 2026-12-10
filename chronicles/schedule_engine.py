@@ -7,6 +7,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Iterable, Optional
 
 from chronicles.models import RaidDefinition, RaidStatus, RaidWindow
+from chronicles.server_regions import DEFAULT_SERVER_REGION, get_server_region, get_server_tzinfo
 
 
 def _parse_hhmm(value: str) -> tuple[int, int]:
@@ -25,6 +26,7 @@ def generate_raid_windows(
     ref_ts: Optional[float] = None,
     past_days: int = 2,
     future_days: int = 8,
+    server_region: str = DEFAULT_SERVER_REGION,
 ) -> list[RaidWindow]:
     """Generate sorted concrete windows around ``ref_ts`` for any schedule kind."""
     if ref_ts is None:
@@ -33,6 +35,7 @@ def generate_raid_windows(
     windows: list[RaidWindow] = []
     norm_sec = max(60, raid.normal_duration_min * 60)
     hard_sec = max(0, raid.hard_duration_min * 60)
+    hard_gap_sec = max(0, getattr(raid, "hard_gap_minutes", 0) * 60)
 
     if raid.schedule_kind == "interval_manual":
         if raid.manual_target_ts is not None:
@@ -51,21 +54,23 @@ def generate_raid_windows(
                 )
             )
             if hard_sec > 0:
+                hard_start = end_ts + hard_gap_sec
                 windows.append(
                     RaidWindow(
                         raid_id=raid.id,
                         raid_name=raid.name,
                         phase_label=raid.hard_label,
                         is_hard=True,
-                        start_ts=end_ts,
-                        end_ts=end_ts + hard_sec,
+                        start_ts=hard_start,
+                        end_ts=hard_start + hard_sec,
                         accent_color=raid.accent_color,
                         icon_key=raid.icon_key,
                     )
                 )
         return windows
 
-    dt_ref = datetime.fromtimestamp(ref_ts, tz=timezone.utc)
+    server_tz = get_server_tzinfo(server_region)
+    dt_ref = datetime.fromtimestamp(ref_ts, tz=server_tz)
     allowed_weekdays = set(raid.weekdays) if raid.schedule_kind == "weekly_utc" else None
 
     for day_offset in range(-past_days, future_days + 1):
@@ -93,14 +98,15 @@ def generate_raid_windows(
                 )
             )
             if hard_sec > 0:
+                hard_start = end_ts + hard_gap_sec
                 windows.append(
                     RaidWindow(
                         raid_id=raid.id,
                         raid_name=raid.name,
                         phase_label=raid.hard_label,
                         is_hard=True,
-                        start_ts=end_ts,
-                        end_ts=end_ts + hard_sec,
+                        start_ts=hard_start,
+                        end_ts=hard_start + hard_sec,
                         accent_color=raid.accent_color,
                         icon_key=raid.icon_key,
                     )
@@ -115,6 +121,7 @@ def compute_raid_status(
     now_ts: Optional[float] = None,
     imminent_minutes: int = 5,
     snoozed_until_ts: float = 0.0,
+    server_region: str = DEFAULT_SERVER_REGION,
 ) -> RaidStatus:
     """Compute full live status, countdown, and progress ratio for a raid."""
     if now_ts is None:
@@ -137,7 +144,7 @@ def compute_raid_status(
             is_snoozed=False,
         )
 
-    windows = generate_raid_windows(raid, now_ts)
+    windows = generate_raid_windows(raid, now_ts, server_region=server_region)
     active_window: Optional[RaidWindow] = None
     past_windows: list[RaidWindow] = []
     upcoming_windows: list[RaidWindow] = []
@@ -232,6 +239,7 @@ def build_timeline_windows(
     raids: Iterable[RaidDefinition],
     start_ts: Optional[float] = None,
     hours: int = 24,
+    server_region: str = DEFAULT_SERVER_REGION,
 ) -> list[RaidWindow]:
     """Return all raid windows overlapping [start_ts, start_ts + hours*3600]."""
     if start_ts is None:
@@ -242,7 +250,9 @@ def build_timeline_windows(
     for raid in raids:
         if not raid.enabled:
             continue
-        for w in generate_raid_windows(raid, start_ts, past_days=1, future_days=3):
+        for w in generate_raid_windows(
+            raid, start_ts, past_days=1, future_days=3, server_region=server_region
+        ):
             if w.end_ts >= start_ts and w.start_ts <= end_ts:
                 result.append(w)
 
@@ -275,3 +285,16 @@ def format_utc_time(ts: float) -> str:
     """Format a timestamp into 24-hour UTC time."""
     dt = datetime.fromtimestamp(ts, tz=timezone.utc)
     return dt.strftime("%H:%M UTC")
+
+
+def format_server_time(
+    ts: float,
+    server_region: str = DEFAULT_SERVER_REGION,
+    use_24h: bool = True,
+) -> str:
+    """Format a timestamp into the selected game server's local wall-clock time."""
+    region = get_server_region(server_region)
+    tz = get_server_tzinfo(region.id)
+    dt = datetime.fromtimestamp(ts, tz=tz)
+    clock = dt.strftime("%H:%M") if use_24h else dt.strftime("%I:%M %p").lstrip("0")
+    return f"{clock} {region.short_code}"

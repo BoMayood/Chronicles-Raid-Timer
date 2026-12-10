@@ -11,7 +11,8 @@ from PyQt6.QtGui import QColor, QFont, QPainter, QPainterPath, QPen
 from PyQt6.QtWidgets import QToolTip, QWidget
 
 from chronicles.models import RaidDefinition, RaidWindow
-from chronicles.schedule_engine import build_timeline_windows, format_local_time, format_utc_time
+from chronicles.schedule_engine import build_timeline_windows, format_local_time, format_server_time
+from chronicles.server_regions import DEFAULT_SERVER_REGION
 from chronicles.themes import ThemeSpec, THEMES
 
 
@@ -24,6 +25,7 @@ class RaidTimelineWidget(QWidget):
         self._windows: list[RaidWindow] = []
         self._theme: ThemeSpec = THEMES["Obsidian Gold"]
         self._use_24h: bool = False
+        self._server_region: str = DEFAULT_SERVER_REGION
         self._start_ts: float = time.time()
         self._hit_boxes: list[tuple[QRectF, RaidWindow]] = []
         self.setMouseTracking(True)
@@ -35,14 +37,18 @@ class RaidTimelineWidget(QWidget):
         theme: ThemeSpec,
         use_24h: bool = False,
         now_ts: Optional[float] = None,
+        server_region: str = DEFAULT_SERVER_REGION,
     ) -> None:
         self._raids = [r for r in raids if r.enabled]
         self._theme = theme
         self._use_24h = use_24h
+        self._server_region = server_region
         ref = now_ts if now_ts is not None else time.time()
         # Anchor timeline 1 hour before current time so ongoing raids show nicely
         self._start_ts = ref - 3600
-        self._windows = build_timeline_windows(self._raids, self._start_ts, hours=24)
+        self._windows = build_timeline_windows(
+            self._raids, self._start_ts, hours=24, server_region=server_region
+        )
         row_h = 30
         needed_h = max(130, 38 + len(self._raids) * row_h + 16)
         self.setMinimumHeight(needed_h)
@@ -54,9 +60,9 @@ class RaidTimelineWidget(QWidget):
             if rect.contains(pos):
                 start_l = format_local_time(win.start_ts, self._use_24h)
                 end_l = format_local_time(win.end_ts, self._use_24h)
-                start_u = format_utc_time(win.start_ts)
+                start_s = format_server_time(win.start_ts, self._server_region, self._use_24h)
                 dur_m = win.duration_sec // 60
-                tip = f"{win.raid_name} ({win.phase_label})\nLocal: {start_l} - {end_l}\nStart: {start_u} • {dur_m}m"
+                tip = f"{win.raid_name} ({win.phase_label})\nYour PC: {start_l} - {end_l}\nServer: {start_s} • {dur_m}m"
                 QToolTip.showText(event.globalPosition().toPoint(), tip, self)
                 return
         QToolTip.hideText()

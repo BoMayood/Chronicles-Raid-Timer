@@ -93,8 +93,8 @@ def main() -> None:
     out_dir = os.path.join(ROOT, "docs", "screenshots")
     os.makedirs(out_dir, exist_ok=True)
 
-    # Simulated timestamp: 03:55:12 UTC -> Crimson Rift LIVE (Hard, 4m48s left) & Nightmare SOON (4m48s)
-    sim_ts = datetime(2026, 11, 26, 3, 55, 12, tzinfo=timezone.utc).timestamp()
+    # Simulated timestamp: 17:55:12 UTC -> 18:55:12 CET (Europe/Germany): Crimson Rift Hard LIVE (4m48s left), Celtak SOON (4m48s), Karshid in 2h04m48s
+    sim_ts = datetime(2026, 12, 10, 17, 55, 12, tzinfo=timezone.utc).timestamp()
 
     # 1. HUD Modes
     cfg = AppConfig(theme="Obsidian Gold", hud_mode="cards")

@@ -57,9 +57,11 @@ from chronicles.schedule_engine import (
     build_timeline_windows,
     format_countdown,
     format_local_time,
-    format_utc_time,
+    format_server_time,
 )
+from chronicles.server_regions import SERVER_REGIONS, get_server_region, get_server_tzinfo
 from chronicles.themes import THEMES, ThemeSpec, get_theme
+from chronicles.ui.server_selector import ServerSelectDialog
 from chronicles.ui.svg_icons import render_svg_icon, render_svg_pixmap
 from chronicles.ui.timeline_widget import RaidTimelineWidget
 from chronicles.ui.widgets import ColorSwatchButton, KeyCaptureButton
@@ -149,18 +151,18 @@ class CustomRaidEditorDialog(QDialog):
 
         form.addWidget(QLabel("Schedule Type:"), 3, 0)
         self.kind_combo = QComboBox()
-        self.kind_combo.addItem("Daily UTC Schedule", "daily_utc")
-        self.kind_combo.addItem("Weekly UTC Schedule", "weekly_utc")
+        self.kind_combo.addItem("Daily Server Schedule", "daily_utc")
+        self.kind_combo.addItem("Weekly Server Schedule", "weekly_utc")
         self.kind_combo.addItem("Manual Boss Respawn Countdown", "interval_manual")
         self.kind_combo.currentIndexChanged.connect(self._on_kind_changed)
         form.addWidget(self.kind_combo, 3, 1)
 
         root.addLayout(form)
 
-        # UTC Times box
-        self.times_lbl = QLabel("UTC Start Times (comma-separated HH:MM, e.g. 03:00, 11:00, 19:00):")
+        # Server Times box
+        self.times_lbl = QLabel("Server Start Times (comma-separated HH:MM, e.g. 18:00, 22:00):")
         root.addWidget(self.times_lbl)
-        self.times_edit = QLineEdit("12:00, 20:00")
+        self.times_edit = QLineEdit("18:00, 22:00")
         root.addWidget(self.times_edit)
 
         # Weekdays box
@@ -209,6 +211,12 @@ class CustomRaidEditorDialog(QDialog):
         dur_grid.addWidget(QLabel("Phase 2 Label:"), 1, 2)
         self.hard_lbl_edit = QLineEdit("Hard")
         dur_grid.addWidget(self.hard_lbl_edit, 1, 3)
+
+        dur_grid.addWidget(QLabel("Gap Before Hard (min):"), 2, 0)
+        self.hard_gap_spin = QSpinBox()
+        self.hard_gap_spin.setRange(0, 120)
+        self.hard_gap_spin.setValue(0)
+        dur_grid.addWidget(self.hard_gap_spin, 2, 1)
         root.addLayout(dur_grid)
 
         root.addStretch(1)
@@ -244,6 +252,7 @@ class CustomRaidEditorDialog(QDialog):
         self.interval_spin.setValue(r.interval_minutes)
         self.norm_spin.setValue(r.normal_duration_min)
         self.hard_spin.setValue(r.hard_duration_min)
+        self.hard_gap_spin.setValue(r.hard_gap_minutes)
         self.norm_lbl_edit.setText(r.normal_label)
         self.hard_lbl_edit.setText(r.hard_label)
 
@@ -253,6 +262,7 @@ class CustomRaidEditorDialog(QDialog):
             self.times_edit.setEnabled(False)
             self.norm_spin.setEnabled(False)
             self.hard_spin.setEnabled(False)
+            self.hard_gap_spin.setEnabled(False)
         self._on_kind_changed()
 
     def _on_kind_changed(self) -> None:
@@ -282,7 +292,7 @@ class CustomRaidEditorDialog(QDialog):
                 hh, mm = s.split(":")
                 times.append(f"{int(hh) % 24:02d}:{int(mm) % 60:02d}")
         if kind != "interval_manual" and not times:
-            QMessageBox.warning(self, "Invalid UTC Times", "Enter at least one HH:MM UTC time (e.g. 12:00, 19:30).")
+            QMessageBox.warning(self, "Invalid Times", "Enter at least one HH:MM server time (e.g. 18:00, 22:00).")
             return
 
         weekdays = [i for i, cb in enumerate(self.day_checks) if cb.isChecked()]
@@ -311,6 +321,7 @@ class CustomRaidEditorDialog(QDialog):
             weekdays=weekdays or [0, 1, 2, 3, 4, 5, 6],
             normal_duration_min=self.norm_spin.value(),
             hard_duration_min=self.hard_spin.value(),
+            hard_gap_minutes=self.hard_gap_spin.value(),
             normal_label=self.norm_lbl_edit.text().strip() or "Normal",
             hard_label=self.hard_lbl_edit.text().strip() or "Hard",
             interval_minutes=self.interval_spin.value(),
@@ -472,7 +483,7 @@ class CommandCenterWindow(QWidget):
         lay.addWidget(self.timeline_widget)
 
         card, card_lay = self._card_panel()
-        hdr = QLabel("Next Scheduled Windows (Local & UTC)")
+        hdr = QLabel("Next Scheduled Windows (Your PC & Server Time)")
         hdr.setFont(QFont("Segoe UI", 10, QFont.Weight.Bold))
         card_lay.addWidget(hdr)
 
@@ -497,6 +508,28 @@ class CommandCenterWindow(QWidget):
         self.add_custom_btn.clicked.connect(self._create_custom_raid)
         top.addWidget(self.add_custom_btn)
         lay.addLayout(top)
+
+        # Game Server Location Selector Card
+        srv_card, srv_lay = self._card_panel()
+        srv_row = QHBoxLayout()
+        srv_row.setSpacing(8)
+        srv_row.addWidget(QLabel("Game Server Location:"))
+        self.server_combo = QComboBox()
+        for reg in SERVER_REGIONS:
+            self.server_combo.addItem(reg.label, reg.id)
+        self.server_combo.currentIndexChanged.connect(self._on_server_combo_changed)
+        srv_row.addWidget(self.server_combo, 1)
+
+        self.server_time_lbl = QLabel()
+        self.server_time_lbl.setFont(QFont("Consolas", 9, QFont.Weight.Bold))
+        srv_row.addWidget(self.server_time_lbl)
+
+        self.server_wiz_btn = QPushButton("Server Picker...")
+        self.server_wiz_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.server_wiz_btn.clicked.connect(self._open_server_wizard)
+        srv_row.addWidget(self.server_wiz_btn)
+        srv_lay.addLayout(srv_row)
+        lay.addWidget(srv_card)
 
         # Quick Templates Row
         tpl_row = QHBoxLayout()
@@ -710,7 +743,7 @@ class CommandCenterWindow(QWidget):
         l2.addLayout(grid)
 
         self.rings_chk = QCheckBox("Show Radial Progress Rings")
-        self.clock_chk = QCheckBox("Show Live Local + UTC Clock in HUD Header")
+        self.clock_chk = QCheckBox("Show Live Local + Server Clock in HUD Header")
         self.clock24_chk = QCheckBox("Use 24-Hour Clock Format")
         self.sort_chk = QCheckBox("Auto-Sort Raids (Active && Soonest First)")
         self.snap_chk = QCheckBox("Magnetic Snap to Screen Edges on Drag")
@@ -796,6 +829,12 @@ class CommandCenterWindow(QWidget):
         self.theme = get_theme(self.cfg.theme)
 
         now_ts = time.time()
+        srv_idx = self.server_combo.findData(self.cfg.server_region)
+        if srv_idx >= 0:
+            self.server_combo.blockSignals(True)
+            self.server_combo.setCurrentIndex(srv_idx)
+            self.server_combo.blockSignals(False)
+        self._update_server_time_label()
         self._refresh_timeline(now_ts)
         self._rebuild_raids_list()
 
@@ -849,9 +888,17 @@ class CommandCenterWindow(QWidget):
         self._apply_theme_styles()
 
     def _refresh_timeline(self, now_ts: float) -> None:
-        self.timeline_widget.set_data(self.cfg.raids, self.theme, self.cfg.clock_24h, now_ts)
+        self.timeline_widget.set_data(
+            self.cfg.raids, self.theme, self.cfg.clock_24h, now_ts, server_region=self.cfg.server_region
+        )
         self.feed_list.clear()
-        upcoming = [w for w in build_timeline_windows(self.cfg.raids, now_ts, hours=24) if w.end_ts > now_ts]
+        upcoming = [
+            w
+            for w in build_timeline_windows(
+                self.cfg.raids, now_ts, hours=24, server_region=self.cfg.server_region
+            )
+            if w.end_ts > now_ts
+        ]
         for win in upcoming[:10]:
             if win.start_ts <= now_ts < win.end_ts:
                 rel = f"LIVE • ends in {format_countdown(int(win.end_ts - now_ts))}"
@@ -860,7 +907,7 @@ class CommandCenterWindow(QWidget):
             txt = (
                 f"{win.raid_name} [{win.phase_label}]  —  "
                 f"{format_local_time(win.start_ts, self.cfg.clock_24h)} "
-                f"({format_utc_time(win.start_ts)})  •  {rel}"
+                f"({format_server_time(win.start_ts, self.cfg.server_region, self.cfg.clock_24h)})  •  {rel}"
             )
             item = QListWidgetItem(render_svg_icon(win.icon_key, 16, win.accent_color), txt)
             self.feed_list.addItem(item)
@@ -896,7 +943,7 @@ class CommandCenterWindow(QWidget):
             sched_desc = (
                 f"Respawn every {raid.interval_minutes}m"
                 if raid.schedule_kind == "interval_manual"
-                else f"UTC: {', '.join(raid.utc_times)} • {raid.subtitle}"
+                else f"Server: {', '.join(raid.utc_times)} • {raid.subtitle}"
             )
             sub = QLabel(sched_desc)
             sub.setStyleSheet(f"color: {t.text_muted}; font-size: 10px;")
@@ -1092,6 +1139,8 @@ class CommandCenterWindow(QWidget):
             setattr(self.cfg, field_name, widget.binding)
 
         self.cfg.minimize_to_tray = self.tray_chk.isChecked()
+        self.cfg.server_region = self.server_combo.currentData() or self.cfg.server_region
+        self.cfg.server_selected = True
         prev_startup = self.cfg.start_with_windows
         self.cfg.start_with_windows = self.startup_chk.isChecked()
         if prev_startup != self.cfg.start_with_windows:
@@ -1123,8 +1172,38 @@ class CommandCenterWindow(QWidget):
             save_config(loaded)
             self.config_updated.emit(loaded)
 
+    def _update_server_time_label(self) -> None:
+        rid = self.server_combo.currentData() or self.cfg.server_region
+        reg = get_server_region(rid)
+        from datetime import datetime as _dt
+
+        srv_dt = _dt.fromtimestamp(time.time(), tz=get_server_tzinfo(reg.id))
+        tz_abbr = srv_dt.tzname() or reg.short_code
+        self.server_time_lbl.setText(f"{srv_dt.strftime('%H:%M')} ({tz_abbr})")
+        self.server_time_lbl.setStyleSheet(f"color: {self.theme.accent_secondary};")
+
+    def _on_server_combo_changed(self) -> None:
+        rid = self.server_combo.currentData()
+        if rid:
+            self.cfg.server_region = rid
+            self.cfg.server_selected = True
+            self._update_server_time_label()
+            self._refresh_timeline(time.time())
+
+    def _open_server_wizard(self) -> None:
+        dlg = ServerSelectDialog(
+            theme=self.theme,
+            current_region=self.cfg.server_region,
+            first_run=False,
+            parent=self,
+        )
+        if dlg.exec() == QDialog.DialogCode.Accepted:
+            idx = self.server_combo.findData(dlg.selected_region)
+            if idx >= 0:
+                self.server_combo.setCurrentIndex(idx)
+
     def _reset_defaults(self) -> None:
-        fresh = AppConfig()
+        fresh = AppConfig(server_region=self.cfg.server_region, server_selected=True)
         self.reload_from_config(fresh)
         save_config(fresh)
         self.config_updated.emit(fresh)

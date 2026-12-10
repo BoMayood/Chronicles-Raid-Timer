@@ -9,6 +9,7 @@ from dataclasses import dataclass, field, asdict
 from typing import Any
 
 from chronicles.models import RaidDefinition, default_builtin_raids
+from chronicles.server_regions import DEFAULT_SERVER_REGION, get_server_region
 
 
 def get_app_root() -> str:
@@ -136,6 +137,11 @@ class AppConfig:
     minimize_to_tray: bool = True
     start_with_windows: bool = False
 
+    # Server Region & Schedule Version
+    server_region: str = DEFAULT_SERVER_REGION
+    server_selected: bool = False
+    schedule_version: int = 2
+
     # Tracked raids
     raids: list[RaidDefinition] = field(default_factory=default_builtin_raids)
 
@@ -183,6 +189,27 @@ class AppConfig:
         if not raids:
             raids = default_builtin_raids()
 
+        # Migrate legacy UTC pre-patch configs cleanly while preserving custom user events
+        sched_ver = int(data.get("schedule_version", 1))
+        has_legacy_builtins = any(
+            (r.id == "brutal_nightmare" and r.builtin)
+            or (r.id == "crimson_rift" and r.builtin and r.utc_times == ["03:00", "11:00", "19:00"])
+            for r in raids
+        )
+        if sched_ver < 2 or has_legacy_builtins:
+            custom_raids = [r for r in raids if not r.builtin]
+            new_builtins = default_builtin_raids()
+            for i, cr in enumerate(custom_raids):
+                cr.order = len(new_builtins) + i
+            raids = new_builtins + custom_raids
+        else:
+            for r in raids:
+                if r.id == "karshid" and r.builtin and r.normal_label in ("Active", "Boss"):
+                    r.normal_label = "Normal"
+
+        region = get_server_region(str(data.get("server_region", defaults.server_region))).id
+        server_selected = bool(data.get("server_selected", False))
+
         return cls(
             overlay_x=int(data.get("overlay_x", defaults.overlay_x)),
             overlay_y=int(data.get("overlay_y", defaults.overlay_y)),
@@ -226,6 +253,9 @@ class AppConfig:
             hotkey_snooze=str(data.get("hotkey_snooze", defaults.hotkey_snooze)),
             minimize_to_tray=bool(data.get("minimize_to_tray", defaults.minimize_to_tray)),
             start_with_windows=bool(data.get("start_with_windows", defaults.start_with_windows)),
+            server_region=region,
+            server_selected=server_selected,
+            schedule_version=2,
             raids=raids,
         )
 

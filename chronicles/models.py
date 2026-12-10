@@ -26,6 +26,7 @@ class RaidDefinition:
     weekdays: list[int] = field(default_factory=lambda: [0, 1, 2, 3, 4, 5, 6])
     normal_duration_min: int = 30
     hard_duration_min: int = 0
+    hard_gap_minutes: int = 0
     normal_label: str = "Normal"
     hard_label: str = "Hard"
     interval_minutes: int = 120
@@ -76,6 +77,7 @@ class RaidDefinition:
             weekdays=weekdays,
             normal_duration_min=max(1, int(data.get("normal_duration_min", 30))),
             hard_duration_min=max(0, int(data.get("hard_duration_min", 0))),
+            hard_gap_minutes=max(0, int(data.get("hard_gap_minutes", 0))),
             normal_label=str(data.get("normal_label", "Normal")).strip() or "Normal",
             hard_label=str(data.get("hard_label", "Hard")).strip() or "Hard",
             interval_minutes=max(1, int(data.get("interval_minutes", 120))),
@@ -122,39 +124,58 @@ class RaidStatus:
 
 
 def default_builtin_raids() -> list[RaidDefinition]:
-    """Return the canonical built-in Chronicles raids."""
+    """Return the canonical built-in Chronicles raids (Server Local Time)."""
     return [
         RaidDefinition(
             id="crimson_rift",
             name="Crimson Rift",
-            subtitle="Normal 30m • Hard 30m",
+            subtitle="Normal 25m • Hard 30m",
             icon_key="rift",
             accent_color="#FF476F",
             enabled=True,
             builtin=True,
             schedule_kind="daily_utc",
-            utc_times=["03:00", "11:00", "19:00"],
-            normal_duration_min=30,
+            utc_times=["18:00", "22:00"],
+            normal_duration_min=25,
+            hard_gap_minutes=5,
             hard_duration_min=30,
             normal_label="Normal",
             hard_label="Hard",
             order=0,
         ),
         RaidDefinition(
-            id="brutal_nightmare",
-            name="Brutal Nightmare",
-            subtitle="Normal 1h • Hard 1h",
+            id="celtak",
+            name="Celtak",
+            subtitle="Normal 55m • Hard 60m",
             icon_key="nightmare",
             accent_color="#A855F7",
             enabled=True,
             builtin=True,
             schedule_kind="daily_utc",
-            utc_times=["04:00", "12:00", "20:00"],
-            normal_duration_min=60,
+            utc_times=["19:00", "23:00"],
+            normal_duration_min=55,
+            hard_gap_minutes=5,
             hard_duration_min=60,
             normal_label="Normal",
             hard_label="Hard",
             order=1,
+        ),
+        RaidDefinition(
+            id="karshid",
+            name="Karshid",
+            subtitle="World Boss • 60m",
+            icon_key="dragon",
+            accent_color="#F59E0B",
+            enabled=True,
+            builtin=True,
+            schedule_kind="daily_utc",
+            utc_times=["21:00", "01:00"],
+            normal_duration_min=60,
+            hard_gap_minutes=0,
+            hard_duration_min=0,
+            normal_label="Normal",
+            hard_label="Hard",
+            order=2,
         ),
     ]
 

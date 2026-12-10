@@ -28,7 +28,7 @@ exe = EXE(
     a.binaries,
     a.datas,
     [],
-    name="Chronicles_Raid_Timer_Setup_v0.6",
+    name="Chronicles_Raid_Timer_Setup_v0.7",
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,

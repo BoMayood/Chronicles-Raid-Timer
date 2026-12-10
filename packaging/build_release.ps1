@@ -1,7 +1,7 @@
 $ErrorActionPreference = "Stop"
 $Root = Split-Path -Parent $PSScriptRoot
 $ScratchRoot = Split-Path -Parent $Root
-$InstallerOutDir = Join-Path $ScratchRoot "Chronicles_Raid_Timer_Installer"
+$InstallerOutDir = Join-Path $ScratchRoot "new patch 0.7"
 
 Push-Location $Root
 try {
@@ -40,7 +40,7 @@ print('Created payload.zip:', os.path.getsize(out_zip), 'bytes')
 
     Write-Host "Build complete!"
     Write-Host "  Portable EXE : $Root\dist\ChroniclesRaidTimer.exe"
-    Write-Host "  Setup EXE    : $InstallerOutDir\Chronicles_Raid_Timer_Setup_v0.6.exe"
+    Write-Host "  Setup EXE    : $InstallerOutDir\Chronicles_Raid_Timer_Setup_v0.7.exe"
 }
 finally {
     Pop-Location

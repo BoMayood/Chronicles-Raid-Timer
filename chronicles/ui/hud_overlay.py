@@ -24,6 +24,7 @@ from PyQt6.QtWidgets import (
 from chronicles.config import AppConfig, get_app_root, get_resource_root, save_config
 from chronicles.models import RaidStatus
 from chronicles.schedule_engine import compute_raid_status
+from chronicles.server_regions import SERVER_REGIONS, get_server_region, get_server_tzinfo
 from chronicles.themes import ThemeSpec, get_theme
 from chronicles.ui.raid_card import TacticalRaidCard
 from chronicles.ui.svg_icons import render_svg_icon, render_svg_pixmap
@@ -57,7 +58,7 @@ class ChroniclesHudOverlay(QWidget):
         self._latest_statuses: list[RaidStatus] = []
         self._snoozed_until: dict[str, float] = {}
         self._clock_local_str: str = ""
-        self._clock_utc_str: str = ""
+        self._clock_server_str: str = ""
 
         self._init_window()
         self._build_ui()
@@ -332,7 +333,7 @@ class ChroniclesHudOverlay(QWidget):
             self.ver_pill.setVisible(False)
 
         if self.cfg.show_clock and self._clock_local_str:
-            full_clk = f"{self._clock_local_str} • {self._clock_utc_str} UTC"
+            full_clk = f"{self._clock_local_str} • {self._clock_server_str}"
             self.clock_lbl.setText(full_clk)
             self.clock_lbl.adjustSize()
             if self.clock_lbl.sizeHint().width() + 6 <= header_budget:
@@ -410,9 +411,11 @@ class ChroniclesHudOverlay(QWidget):
 
         if self.cfg.show_clock:
             local_dt = datetime.fromtimestamp(now_ts)
-            utc_dt = datetime.fromtimestamp(now_ts, tz=timezone.utc)
-            self._clock_local_str = local_dt.strftime("%H:%M" if self.cfg.clock_24h else "%I:%M %p").lstrip("0")
-            self._clock_utc_str = utc_dt.strftime("%H:%M")
+            reg = get_server_region(self.cfg.server_region)
+            srv_dt = datetime.fromtimestamp(now_ts, tz=get_server_tzinfo(reg.id))
+            fmt = "%H:%M" if self.cfg.clock_24h else "%I:%M %p"
+            self._clock_local_str = local_dt.strftime(fmt).lstrip("0")
+            self._clock_server_str = f"{srv_dt.strftime(fmt).lstrip('0')} {reg.short_code}"
             self._update_responsive_chrome()
 
         imminent_min = max(self.cfg.alert_milestones) if self.cfg.alert_milestones else 5
@@ -426,6 +429,7 @@ class ChroniclesHudOverlay(QWidget):
                 now_ts=now_ts,
                 imminent_minutes=imminent_min,
                 snoozed_until_ts=snooze_ts,
+                server_region=self.cfg.server_region,
             )
             statuses.append(st)
 
@@ -643,12 +647,25 @@ class ChroniclesHudOverlay(QWidget):
         act_mode = menu.addAction(f"Switch View Mode ({self.cfg.hud_mode.title()})")
         act_lock = menu.addAction(f"Ghost Pass-Through Lock ({self.cfg.hotkey_lock or 'Off'})")
         act_mute = menu.addAction("Unmute Audio" if not self.cfg.sound_enabled else "Mute Audio")
+        srv_menu = menu.addMenu(f"Server ({get_server_region(self.cfg.server_region).short_code})")
+        srv_actions = {}
+        for reg in SERVER_REGIONS:
+            act = srv_menu.addAction(reg.label)
+            act.setCheckable(True)
+            act.setChecked(reg.id == self.cfg.server_region)
+            srv_actions[act] = reg.id
         menu.addSeparator()
         act_hide = menu.addAction("Hide HUD to Tray")
         act_quit = menu.addAction("Quit Chronicles Raid Timer")
 
         chosen = menu.exec(global_pos)
-        if chosen == act_cmd:
+        if chosen in srv_actions:
+            self.cfg.server_region = srv_actions[chosen]
+            self.cfg.server_selected = True
+            save_config(self.cfg)
+            self.refresh_tick()
+            self.config_changed.emit(self.cfg)
+        elif chosen == act_cmd:
             self.command_center_requested.emit()
         elif chosen == act_mode:
             self.cycle_hud_mode()

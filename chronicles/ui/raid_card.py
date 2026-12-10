@@ -392,8 +392,12 @@ class TacticalRaidCard(QFrame):
                 self._short_schedule = f"{t1} • {raid.hard_label} {t2}"
             elif st.next_window:
                 t1 = format_local_time(st.next_window.start_ts, self._use_24h)
-                self._full_schedule = f"Next: {st.next_window.phase_label} at {t1}"
-                self._short_schedule = f"{st.next_window.phase_label} {t1}"
+                if raid.hard_duration_min == 0:
+                    self._full_schedule = f"Opens at {t1}"
+                    self._short_schedule = f"Opens {t1}"
+                else:
+                    self._full_schedule = f"Next: {st.next_window.phase_label} at {t1}"
+                    self._short_schedule = f"{st.next_window.phase_label} {t1}"
             self.schedule_lbl.setStyleSheet(f"color: {t.text_muted}; background: transparent;")
 
         self._fit_responsive_labels()

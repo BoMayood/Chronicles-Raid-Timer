@@ -1,4 +1,4 @@
-"""Modern 4-step Setup Wizard installer for Chronicles Raid Timer v0.6."""
+"""Modern 4-step Setup Wizard installer for Chronicles Raid Timer v0.7."""
 
 from __future__ import annotations
 
