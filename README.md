@@ -6,7 +6,7 @@
 
 **A sleek, glassmorphic Windows desktop HUD overlay and Raid Command Center engineered for real-time tracking of world events, multi-phase raids, and custom boss respawn timers.**
 
-<a href="version.py"><img src="docs/badges/version.svg" alt="Version 0.6" height="28" /></a>
+<a href="version.py"><img src="docs/badges/version.svg" alt="Version 0.7" height="28" /></a>
 <a href="app.py"><img src="docs/badges/platform.svg" alt="Platform Windows 10 / 11" height="28" /></a>
 <a href="requirements.txt"><img src="docs/badges/python.svg" alt="Python 3.10+" height="28" /></a>
 <a href="chronicles/ui/hud_overlay.py"><img src="docs/badges/ui.svg" alt="UI PyQt6 Glassmorphic" height="28" /></a>
@@ -23,7 +23,7 @@
 
 ## Overview
 
-**Chronicles Raid Timer (`v0.6`)** is a lightweight, standalone Windows overlay and event command suite built with custom `QPainter` graphics, scalable vector SVG emblems, synthesized HD audio cues, Windows Text-to-Speech announcements, and hook-free anti-cheat-safe global hotkeys.
+**Chronicles Raid Timer (`v0.7`)** is a lightweight, standalone Windows overlay and event command suite built with custom `QPainter` graphics, scalable vector SVG emblems, synthesized HD audio cues, Windows Text-to-Speech announcements, and hook-free anti-cheat-safe global hotkeys.
 
 Whether you want an unobtrusive click-through HUD floating over fullscreen-borderless gameplay or a 24-hour visual timeline to plan multi-phase raids and custom boss respawns, Chronicles Raid Timer delivers precision telemetry in a modern obsidian-glass interface.
 
@@ -129,13 +129,13 @@ A modern 4-step per-user installer and clean uninstaller integrated directly wit
 - **Custom-Painted Radial Progress Rings**: Shows cycle approach progress before start and remaining-time drain while active, with subtle pulse glows during live or imminent (`SOON`) windows.
 - **Ghost Pass-Through Lock (`WS_EX_TRANSPARENT`)**: Enables true click-through transparency so mouse clicks pass cleanly to whatever application is beneath the HUD.
 - **Independent Opacity Profiles**: Separate **Unlocked Opacity** (`45%–100%`) and **Locked Ghost Opacity** (`25%–100%`) sliders, plus an optional toggle to hide header and footer chrome while locked.
-- **Live Local & UTC Clock**: Optional dual clock readout in the header (`12h` or `24h` format).
+- **Live Local & Server Clock**: Optional dual clock readout in the header (`Your PC • Server Time` in `12h` or `24h` format).
 - **Auto-Priority Sorting**: Optionally keeps active (`LIVE`) and soonest upcoming events automatically sorted to the top.
 - **Responsive Shrinking & Multi-Monitor Recovery**: Freely shrink the HUD down to a tight compact footprint (`~220 px` wide) with adaptive badge/label compression and zero text overlap, snap cleanly to screen edges, and automatically recover off-screen positions.
 
 ### Scheduling & Custom Event Engine
-- **Built-In Automatic UTC Conversion**: Syncs all schedules cleanly to your system's local timezone.
-- **Multi-Phase Support**: Tracks Phase 1 (`Normal`) and consecutive Phase 2 (`Hard`) transitions seamlessly.
+- **First-Launch Server Selector & DST-Aware Engine**: Prompts on first run to choose your game server (**US East**, **US West**, **São Paulo**, **Germany**, **Seoul**, **Hong Kong**, **Singapore**), tracks server local time with automatic DST transitions, and converts every raid window cleanly to your PC clock.
+- **Multi-Phase & Gap Support**: Tracks Phase 1 (`Normal`) and Phase 2 (`Hard`) transitions accurately, including configurable inter-phase gaps (such as the `5-minute` break between Normal and Hard).
 - **Three Custom Timer Modes**:
   - **Daily UTC Schedule**: Multiple daily `HH:MM` UTC windows with configurable Phase 1 and Phase 2 durations and custom phase labels.
   - **Weekly UTC Schedule**: Day-of-week selector (`Mon`–`Sun`) paired with UTC times.
@@ -162,12 +162,15 @@ A modern 4-step per-user installer and clean uninstaller integrated directly wit
 
 ---
 
-## Built-In Raid Schedules
+## Built-In Raid Schedules *(Server Local Time)*
 
-| Event | Normal Phase (`UTC`) | Normal Duration | Hard Phase (`UTC`) | Hard Duration |
-|---|---|---|---|---|
-| **Crimson Rift** | `03:00`, `11:00`, `19:00` | `30 minutes` | `03:30`, `11:30`, `19:30` | `30 minutes` |
-| **Brutal Nightmare** | `04:00`, `12:00`, `20:00` | `60 minutes` | `05:00`, `13:00`, `21:00` | `60 minutes` |
+Supported server regions (**Americas**: US East, US West, São Paulo • **Europe**: Germany • **Asia**: Seoul, Hong Kong, Singapore):
+
+| Event | Normal Phase *(Server Time)* | Hard Phase *(Server Time)* |
+|---|---|---|
+| **Crimson Rift** | `18:00–18:25`, `22:00–22:25` | `18:30–19:00`, `22:30–23:00` |
+| **Celtak** | `19:00–19:55`, `23:00–23:55` | `20:00–21:00`, `00:00–01:00` |
+| **Karshid** | `21:00–22:00`, `01:00–02:00` | *Single Phase* |
 
 ---
 
@@ -188,7 +191,7 @@ A modern 4-step per-user installer and clean uninstaller integrated directly wit
 ## Getting Started
 
 ### Option 1: Windows Installer *(Recommended)*
-Run **`Chronicles_Raid_Timer_Setup_v0.6.exe`** (built in the isolated `Chronicles_Raid_Timer_Installer\` folder) on **Windows 10 / 11**:
+Run **`Chronicles_Raid_Timer_Setup_v0.7.exe`** (built in the isolated `new patch 0.7\` folder) on **Windows 10 / 11**:
 - Clean **per-user installation** to `%LOCALAPPDATA%\Programs\Chronicles Raid Timer` (no administrator elevation required).
 - Pure Win32 COM shortcut creation (`Desktop` and `Start Menu`) without spawning background shell scripts.
 - Fast-launch uncompressed binary layout (`upx=False`) with embedded PE version metadata and `asInvoker` manifest.
@@ -231,11 +234,59 @@ python packaging/capture_screenshots.py
 ```
 
 Running `.\packaging\build_release.ps1` outputs:
-- **Standalone Setup Installer**: `..\Chronicles_Raid_Timer_Installer\Chronicles_Raid_Timer_Setup_v0.6.exe`
+- **Standalone Setup Installer**: `..\new patch 0.7\Chronicles_Raid_Timer_Setup_v0.7.exe`
 - **Portable Single-File App**: `.\dist\ChroniclesRaidTimer.exe`
 
 ---
 
+## Project Structure
+
+```text
+Chronicles_Raid_Timer/
+├── app.py                              # Application controller, mutex guard, tray, alerts & --uninstall
+├── version.py                          # Version metadata (APP_VERSION = "0.7")
+├── requirements.txt                    # PyQt6, Pillow, numpy
+├── chronicles/
+│   ├── models.py                       # Raid definitions, windows, live statuses & templates
+│   ├── server_regions.py               # 7 server regions with built-in DST timezone rules
+│   ├── schedule_engine.py              # Server-local/Weekly/Manual respawn & 24h timeline engine
+│   ├── config.py                       # Atomic JSON config persistence, validation & portable mode
+│   ├── themes.py                       # 6 glassmorphic color palettes
+│   ├── audio_engine.py                 # 44.1 kHz WAV synthesizer, sound player & multi-voice TTS
+│   ├── hotkey_manager.py               # Hook-free multi-action GetAsyncKeyState monitor
+│   ├── win32_utils.py                  # DPI, click-through, COM shortcuts, registry & process control
+│   └── ui/
+│       ├── svg_icons.py                # 3D crest loader, SVG emblems & dynamic tinting
+│       ├── widgets.py                  # ProgressRing, SvgIconButton, ColorSwatchButton, KeyCaptureButton
+│       ├── raid_card.py                # TacticalRaidCard (Cards, Compact, Horizontal & adaptive narrow UI)
+│       ├── hud_overlay.py              # Main glassmorphic floating HUD window
+│       ├── timeline_widget.py          # Interactive 24-hour raid swimlane timeline canvas
+│       ├── toast_banner.py             # Focus-safe animated corner notification banner
+│       ├── command_center.py           # 5-tab Command Center, Server Picker & Custom Raid Editor
+│       ├── server_selector.py          # First-launch & on-demand Server Region selection dialog
+│       └── uninstaller_wizard.py       # Multi-step Uninstaller Wizard & silent uninstall helper
+├── assets/
+│   ├── icons/                          # Realistic 3D shield app_icon.png & multi-size app_icon.ico
+│   └── sounds/                         # 5 curated HD .wav alert cues
+├── docs/
+│   ├── badges/                         # Self-hosted GitHub SVG badges (zero external CDN issues)
+│   └── screenshots/                    # Showcase screenshots for GitHub README
+├── packaging/
+│   ├── app.manifest                    # Standard Windows asInvoker & Common Controls v6 manifest
+│   ├── installer_wizard.py             # 4-step Chronicles Setup Wizard
+│   ├── generate_assets.py              # Sound & icon verifier/generator
+│   ├── capture_screenshots.py          # Automated UI screenshot generator
+│   ├── ChroniclesRaidTimer.spec        # Portable single-file EXE spec (upx=False)
+│   ├── ChroniclesAppPayload.spec       # Fast-launch onedir payload spec (upx=False)
+│   ├── ChroniclesSetup.spec            # Standalone Setup Installer spec (upx=False)
+│   ├── version_info.txt                # App PE version resource (0.7.0.0)
+│   ├── version_info_setup.txt          # Setup PE version resource (0.7.0.0)
+│   └── build_release.ps1               # End-to-end test, portable & installer build pipeline
+└── tests/
+    ├── test_schedule_engine.py         # Schedule & phase transition tests
+    ├── test_config.py                  # Config persistence, TTS & hotkey parsing tests
+    └── test_ui_smoke.py                # Offscreen PyQt6 rendering, overlap & wizard smoke tests
+```
 
 ---
 
@@ -247,6 +298,26 @@ All future updates, patch notes, new features, and announcements are posted on t
 
 ---
 
+## Changelog
+
+### `v0.7` — Server Local Timezones, First-Run Server Picker & New Patch Schedule
+- Switched built-in scheduling from UTC to **server-local timezones** with automatic DST support across **Americas** (US East, US West, São Paulo), **Europe** (Germany), and **Asia** (Seoul, Hong Kong, Singapore).
+- Added a **First-Launch Server Region Picker** plus quick server switching via the HUD right-click menu and Command Center.
+- Updated built-in raids and 5-minute phase gaps to the new evening schedule: **Crimson Rift** (`18:00/22:00`), **Celtak** (`19:00/23:00`), and **Karshid** (`21:00/01:00`), with seamless config migration preserving custom timers.
+
+### `v0.6` — Installer Hardening, Responsive HUD & Curated Audio
+- Bumped release to **`v0.6`** across application telemetry, HUD/Command Center chrome, PE version metadata, and installer/uninstaller wizards.
+- Re-engineered HUD chrome & card layout sizing with pixel-budget measurement and adaptive compact badges so windows shrink cleanly down to `~220 px` with zero label overlap.
+- Curated **5 HD alert audio cues** featuring **Chronicles War Horn (Default)** and a **3-persona** Windows TTS announcer (`Commander David`, `Oracle Zira`, `Dispatch Mark`).
+- Upgraded the emblem to a 3D heraldic crimson-and-gold shield icon (`app_icon.png` / `.ico`).
+- Added a 4-step **Setup Wizard** (`Chronicles_Raid_Timer_Setup_v0.6.exe`) and 3-step/silent **Uninstaller Wizard** with `upx=False`, `asInvoker` manifest, `--onedir` payload, and pure Win32 COM shortcuts.
+
+### `v0.1.0` — Initial Release
+- Ground-up modular architecture for **Chronicles Raid Timer**.
+- Glassmorphic floating HUD overlay with radial progress rings, 3 view modes (`Cards`, `Compact`, `Horizontal`), Ghost Pass-Through Lock, and magnetic edge snapping.
+- 5-tab **Chronicles Command Center** with a 24-hour interactive timeline, custom Daily/Weekly/Manual respawn builder, multi-stage warning milestones, multi-voice Windows TTS announcer, focus-safe toast banners, 6 themes, and 5 curated HD audio cues.
+
+---
 
 ## License
 
